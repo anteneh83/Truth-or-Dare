@@ -8,6 +8,22 @@ import QuestionDisplay from "./components/QuestionDisplay";
 import LanguageSelector from "./components/LanguageSelector";
 import { GameState, Language } from "./types";
 
+interface BgElementStyle {
+  width: number;
+  height: number;
+  top: string;
+  left: string;
+  opacity: number;
+  backgroundColor: string;
+  animationDelay: string;
+  animationDuration: string;
+}
+
+interface BgElement {
+  key: number;
+  style: BgElementStyle;
+}
+
 export default function Home() {
   const [gameState, setGameState] = useState<GameState>({
     playerCount: 0,
@@ -21,6 +37,7 @@ export default function Home() {
   const [showTutorial, setShowTutorial] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [bgElements, setBgElements] = useState<BgElement[]>([]);
 
   useEffect(() => {
     // Hide tutorial after 5 seconds
@@ -28,6 +45,30 @@ export default function Home() {
       setShowTutorial(false);
     }, 5000);
     return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    // Generate background elements on the client side only
+    const newBgElements: BgElement[] = [...Array(20)].map((_, i) => ({
+      key: i,
+      style: {
+        width: Math.random() * 30 + 10,
+        height: Math.random() * 30 + 10,
+        top: `${Math.random() * 100}%`,
+        left: `${Math.random() * 100}%`,
+        opacity: Math.random() * 0.5 + 0.1,
+        backgroundColor: [
+          "#ff6b6b",
+          "#4ecdc4",
+          "#45b7d1",
+          "#96ceb4",
+          "#ffeaa7",
+        ][Math.floor(Math.random() * 5)],
+        animationDelay: `${Math.random() * 5}s`,
+        animationDuration: `${Math.random() * 10 + 10}s`,
+      },
+    }));
+    setBgElements(newBgElements);
   }, []);
 
   const handlePlayerCountSubmit = (count: number) => {
@@ -47,7 +88,24 @@ export default function Home() {
     }));
   };
 
-  // Function to generate questions using Gemini API
+  const handleNewGame = () => {
+    setGameState({
+      playerCount: 0,
+      currentPlayer: null,
+      selectedQuestion: null,
+      gamePhase: "playerInput",
+      questionType: null,
+    });
+  };
+
+  const addPoint = () => {
+    if (gameState.currentPlayer) {
+      const newScore = [...score];
+      newScore[gameState.currentPlayer - 1] += 1;
+      setScore(newScore);
+    }
+  };
+
   const generateQuestion = useCallback(
     async (type: "truth" | "dare") => {
       setLoading(true);
@@ -88,10 +146,12 @@ export default function Home() {
           questionType: type,
           gamePhase: "question",
         }));
-      } catch (err: any) {
-        setError(err.message);
-        // Fallback to manual question generation
-        handleChoice(type);
+      } catch (err: unknown) {
+        if (err instanceof Error) {
+          setError(err.message);
+        } else {
+          setError("An unknown error occurred.");
+        }
       } finally {
         setLoading(false);
       }
@@ -103,48 +163,21 @@ export default function Home() {
     await generateQuestion(choice);
   };
 
-  const handleNewGame = () => {
-    setGameState({
-      playerCount: 0,
-      currentPlayer: null,
-      selectedQuestion: null,
-      gamePhase: "playerInput",
-      questionType: null,
-    });
-  };
-
-  const addPoint = () => {
-    if (gameState.currentPlayer) {
-      const newScore = [...score];
-      newScore[gameState.currentPlayer - 1] += 1;
-      setScore(newScore);
+  const handleRegenerate = useCallback(async () => {
+    if (gameState.questionType) {
+      await generateQuestion(gameState.questionType);
     }
-  };
+  }, [generateQuestion, gameState.questionType]);
 
   return (
     <main className="min-h-screen flex flex-col items-center justify-center p-4 bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900 relative overflow-hidden">
       {/* Animated background elements */}
       <div className="absolute inset-0 overflow-hidden">
-        {[...Array(20)].map((_, i) => (
+        {bgElements.map((element) => (
           <div
-            key={i}
+            key={element.key}
             className="absolute rounded-full animate-float"
-            style={{
-              width: Math.random() * 30 + 10,
-              height: Math.random() * 30 + 10,
-              top: `${Math.random() * 100}%`,
-              left: `${Math.random() * 100}%`,
-              opacity: Math.random() * 0.5 + 0.1,
-              backgroundColor: [
-                "#ff6b6b",
-                "#4ecdc4",
-                "#45b7d1",
-                "#96ceb4",
-                "#ffeaa7",
-              ][Math.floor(Math.random() * 5)],
-              animationDelay: `${Math.random() * 5}s`,
-              animationDuration: `${Math.random() * 10 + 10}s`,
-            }}
+            style={element.style}
           />
         ))}
       </div>
@@ -291,7 +324,7 @@ export default function Home() {
               questionType={gameState.questionType}
               onNewGame={handleNewGame}
               language={language}
-              onRegenerate={() => handleChoice(gameState.questionType!)}
+              onRegenerate={handleRegenerate}
               onAddPoint={addPoint}
             />
           )}
